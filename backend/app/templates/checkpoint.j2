@@ -1,0 +1,51 @@
+{# --- Check Point mgmt_cli Configuration --- #}
+# Generated Check Point Configuration (mgmt_cli commands)
+#
+{# --- Host/Network Objects --- #}
+{% for obj in network_objects %}
+{% if obj.type == 'host' %}
+mgmt_cli add host name "{{ obj.name }}" ip-address "{{ obj.value }}"
+{% elif obj.type == 'network' %}
+{% set parts = obj.value.split('/') %}
+{% if '.' in parts[1] %}
+mgmt_cli add network name "{{ obj.name }}" subnet "{{ parts[0] }}" subnet-mask "{{ parts[1] }}"
+{% else %}
+mgmt_cli add network name "{{ obj.name }}" subnet "{{ parts[0] }}" mask-length {{ parts[1] }}
+{% endif %}
+{% elif obj.type == 'range' %}
+{% set parts = obj.value.split('-') %}
+mgmt_cli add address-range name "{{ obj.name }}" ip-address-first "{{ parts[0] }}" ip-address-last "{{ parts[1] }}"
+{% elif obj.type == 'fqdn' %}
+mgmt_cli add dns-domain name "{{ obj.name }}" is-sub-domain false
+{% endif %}
+{% endfor %}
+
+{# --- Service Objects --- #}
+{% for obj in service_objects %}
+{% if obj.protocol == 'tcp' %}
+mgmt_cli add service-tcp name "{{ obj.name }}" port "{{ obj.port }}"
+{% elif obj.protocol == 'udp' %}
+mgmt_cli add service-udp name "{{ obj.name }}" port "{{ obj.port }}"
+{% endif %}
+{% endfor %}
+
+{# --- Network Groups --- #}
+{% for grp in network_groups %}
+mgmt_cli add group name "{{ grp.name }}" {% for m in grp.members %}members.{{ loop.index }} "{{ m.name }}" {% endfor %}
+
+{% endfor %}
+
+{# --- Service Groups --- #}
+{% for grp in service_groups %}
+mgmt_cli add service-group name "{{ grp.name }}" {% for m in grp.members %}members.{{ loop.index }} "{{ m.name }}" {% endfor %}
+
+{% endfor %}
+
+{# --- Access Rules --- #}
+{% for rule in rules %}
+mgmt_cli add access-rule layer "Network" position {{ rule.rule_order + 1 }} name "{{ rule.name }}" action {% if rule.action == 'permit' %}"Accept"{% else %}"Drop"{% endif %} {% for s in rule.src_addresses %}{% if s.type == 'any' %}source.{{ loop.index }} "Any" {% else %}source.{{ loop.index }} "{{ s.name }}" {% endif %}{% endfor %}{% for d in rule.dst_addresses %}{% if d.type == 'any' %}destination.{{ loop.index }} "Any" {% else %}destination.{{ loop.index }} "{{ d.name }}" {% endif %}{% endfor %}{% for svc in rule.services %}{% if svc.port == 'any' and svc.protocol == 'ip' %}service.{{ loop.index }} "Any" {% else %}service.{{ loop.index }} "{{ svc.name }}" {% endif %}{% endfor %}
+
+{% endfor %}
+
+# Publish changes
+mgmt_cli publish

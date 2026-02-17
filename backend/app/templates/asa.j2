@@ -1,0 +1,67 @@
+{# --- Cisco ASA Configuration --- #}
+! Generated Cisco ASA Configuration
+!
+{# --- Network Objects --- #}
+{% for obj in network_objects %}
+{% if obj.type == 'host' %}
+object network {{ obj.name }}
+ host {{ obj.value }}
+{% elif obj.type == 'network' %}
+{% set parts = obj.value.split('/') %}
+object network {{ obj.name }}
+ subnet {{ parts[0] }} {{ parts[1] }}
+{% elif obj.type == 'range' %}
+{% set parts = obj.value.split('-') %}
+object network {{ obj.name }}
+ range {{ parts[0] }} {{ parts[1] }}
+{% elif obj.type == 'fqdn' %}
+object network {{ obj.name }}
+ fqdn {{ obj.value }}
+{% endif %}
+{% endfor %}
+
+{# --- Service Objects --- #}
+{% for obj in service_objects %}
+object service {{ obj.name }}
+ service {{ obj.protocol }} destination eq {{ obj.port }}
+{% endfor %}
+
+{# --- Network Groups --- #}
+{% for grp in network_groups %}
+object-group network {{ grp.name }}
+{% for m in grp.members %}
+{% if m.type == 'host' %}
+ network-object host {{ m.value }}
+{% elif m.type == 'network' %}
+{% set parts = m.value.split('/') %}
+ network-object {{ parts[0] }} {{ parts[1] }}
+{% else %}
+ network-object object {{ m.name }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+
+{# --- Service Groups --- #}
+{% for grp in service_groups %}
+object-group service {{ grp.name }}
+{% for m in grp.members %}
+ service-object object {{ m.name }}
+{% endfor %}
+{% endfor %}
+
+{# --- Access Lists --- #}
+{% for rule in rules %}
+{% set action = rule.action %}
+{% for src in rule.src_addresses %}
+{% for dst in rule.dst_addresses %}
+{% for svc in rule.services %}
+{% if svc.protocol == 'ip' and svc.port == 'any' %}
+access-list {{ rule.name }} extended {{ action }} ip {% if src.type == 'any' %}any{% elif src.type == 'host' %}host {{ src.value }}{% else %}object {{ src.name }}{% endif %} {% if dst.type == 'any' %}any{% elif dst.type == 'host' %}host {{ dst.value }}{% else %}object {{ dst.name }}{% endif %}
+
+{% else %}
+access-list {{ rule.name }} extended {{ action }} {{ svc.protocol }} {% if src.type == 'any' %}any{% elif src.type == 'host' %}host {{ src.value }}{% else %}object {{ src.name }}{% endif %} {% if dst.type == 'any' %}any{% elif dst.type == 'host' %}host {{ dst.value }}{% else %}object {{ dst.name }}{% endif %} eq {{ svc.port }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% endfor %}

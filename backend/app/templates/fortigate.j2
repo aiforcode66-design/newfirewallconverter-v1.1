@@ -1,0 +1,126 @@
+{# --- FortiGate Configuration --- #}
+# Generated FortiGate Configuration
+#
+{# --- Firewall Addresses --- #}
+config firewall address
+{% for obj in network_objects %}
+    edit "{{ obj.name }}"
+{% if obj.type == 'host' %}
+        set type ipmask
+        set subnet {{ obj.value }} 255.255.255.255
+{% elif obj.type == 'network' %}
+{% set parts = obj.value.split('/') %}
+        set type ipmask
+        set subnet {{ parts[0] }} {{ parts[1] }}
+{% elif obj.type == 'range' %}
+{% set parts = obj.value.split('-') %}
+        set type iprange
+        set start-ip {{ parts[0] }}
+        set end-ip {{ parts[1] }}
+{% elif obj.type == 'fqdn' %}
+        set type fqdn
+        set fqdn "{{ obj.value }}"
+{% endif %}
+    next
+{% endfor %}
+end
+
+{# --- Service Custom --- #}
+config firewall service custom
+{% for obj in service_objects %}
+    edit "{{ obj.name }}"
+{% if obj.protocol == 'tcp' %}
+        set protocol TCP/UDP/SCTP
+        set tcp-portrange {{ '1-65535' if obj.port == 'any' else obj.port }}
+{% elif obj.protocol == 'udp' %}
+        set protocol TCP/UDP/SCTP
+        set udp-portrange {{ '1-65535' if obj.port == 'any' else obj.port }}
+{% elif obj.protocol == 'icmp' %}
+        set protocol ICMP
+{% elif obj.protocol == 'icmp6' %}
+        set protocol ICMP6
+{% if obj.port and '/' in obj.port %}
+{% set parts = obj.port.split('/') %}
+        set icmptype {{ parts[0] }}
+{% if parts[1] != 'any' and parts[1] != '' %}
+        set icmpcode {{ parts[1] }}
+{% endif %}
+{% endif %}
+{% elif obj.protocol == 'ip' %}
+        set protocol IP
+{% if obj.port and obj.port != 'any' %}
+        set protocol-number {{ obj.port }}
+{% endif %}
+{% elif obj.protocol == 'tcp/udp/sctp' %}
+        set protocol TCP/UDP/SCTP
+{% if obj.tcp_portrange %}
+        set tcp-portrange {{ obj.tcp_portrange }}
+{% endif %}
+{% if obj.udp_portrange %}
+        set udp-portrange {{ obj.udp_portrange }}
+{% endif %}
+{% endif %}
+    next
+{% endfor %}
+end
+
+{# --- Address Groups --- #}
+{% if network_groups %}
+config firewall addrgrp
+{% for grp in network_groups %}
+    edit "{{ grp.name }}"
+        set member {% for m in grp.members %}"{{ m.name }}" {% endfor %}
+
+    next
+{% endfor %}
+end
+{% endif %}
+
+{# --- Service Groups --- #}
+{% if service_groups %}
+config firewall service group
+{% for grp in service_groups %}
+    edit "{{ grp.name }}"
+        set member {% for m in grp.members %}"{{ m.name }}" {% endfor %}
+
+    next
+{% endfor %}
+end
+{% endif %}
+
+{# --- Firewall Policies --- #}
+config firewall policy
+{% for rule in rules %}
+    edit {{ rule.rule_order + 1 }}
+        set name "{{ rule.name }}"
+        set srcintf {% if rule.src_zones %}{% for z in rule.src_zones %}"{{ z }}" {% endfor %}{% else %}"any" {% endif %}
+
+        set dstintf {% if rule.dst_zones %}{% for z in rule.dst_zones %}"{{ z }}" {% endfor %}{% else %}"any" {% endif %}
+
+        set srcaddr {% for s in rule.src_addresses %}"{{ s.name }}" {% endfor %}
+
+        set dstaddr {% for d in rule.dst_addresses %}"{{ d.name }}" {% endfor %}
+
+        set service {% for svc in rule.services %}"{{ svc.name }}"{% if not loop.last %} {% endif %}{% endfor %}
+
+        set action {{ rule.action }}
+        set schedule "always"
+        set logtraffic all
+{% if rule.av_enabled or rule.ips_enabled or rule.url_filter_profile or rule.ssl_inspection %}
+        set utm-status enable
+{% endif %}
+{% if rule.av_enabled %}
+        set av-profile "default"
+{% endif %}
+{% if rule.ips_enabled %}
+        set ips-sensor "default"
+{% endif %}
+{% if rule.url_filter_profile %}
+        set webfilter-profile "{{ rule.url_filter_profile }}"
+{% endif %}
+{% if rule.ssl_inspection %}
+        set ssl-ssh-profile "certificate-inspection"
+{% endif %}
+    next
+{% endfor %}
+end

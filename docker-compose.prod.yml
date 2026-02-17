@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: nspm_db_prod
+    restart: always
+    environment:
+      POSTGRES_USER: nspm
+      POSTGRES_PASSWORD: nspm
+      POSTGRES_DB: nspm
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - postgres_data_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nspm"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: nspm_backend_prod
+    restart: always
+    environment:
+      DATABASE_URL: postgresql+asyncpg://nspm:nspm@db:5432/nspm
+    depends_on:
+      db:
+        condition: service_healthy
+    # No volume mount for code in production
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+    container_name: nspm_frontend_prod
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data_prod:

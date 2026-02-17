@@ -1,0 +1,61 @@
+{# --- Palo Alto PAN-OS Configuration (set commands) --- #}
+# Generated Palo Alto PAN-OS Configuration
+#
+{# --- Address Objects --- #}
+{% for obj in network_objects %}
+{% if obj.type == 'host' %}
+set address {{ obj.name }} ip-netmask {{ obj.value }}/32
+{% elif obj.type == 'network' %}
+set address {{ obj.name }} ip-netmask {{ obj.value }}
+{% elif obj.type == 'range' %}
+set address {{ obj.name }} ip-range {{ obj.value }}
+{% elif obj.type == 'fqdn' %}
+set address {{ obj.name }} fqdn {{ obj.value }}
+{% endif %}
+{% endfor %}
+
+{# --- Service Objects --- #}
+{% for obj in service_objects %}
+{% if obj.protocol != 'icmp' %}
+set service {{ obj.name }} protocol {{ obj.protocol }} port {{ obj.port }}
+{% endif %}
+{% endfor %}
+
+{# --- Address Groups --- #}
+{% for grp in network_groups %}
+set address-group {{ grp.name }} static [{% for m in grp.members %} {{ m.name }}{% endfor %} ]
+{% endfor %}
+
+{# --- Service Groups --- #}
+{% for grp in service_groups %}
+set service-group {{ grp.name }} members [{% for m in grp.members %} {{ m.name }}{% endfor %} ]
+{% endfor %}
+
+{# --- Security Rules --- #}
+{% for rule in rules %}
+set rulebase security rules "{{ rule.name }}" action {% if rule.action == 'permit' %}allow{% else %}deny{% endif %}
+
+{% if rule.src_zones %}
+set rulebase security rules "{{ rule.name }}" from [{% for z in rule.src_zones %} {{ z }}{% endfor %} ]
+{% else %}
+set rulebase security rules "{{ rule.name }}" from any
+{% endif %}
+{% if rule.dst_zones %}
+set rulebase security rules "{{ rule.name }}" to [{% for z in rule.dst_zones %} {{ z }}{% endfor %} ]
+{% else %}
+set rulebase security rules "{{ rule.name }}" to any
+{% endif %}
+set rulebase security rules "{{ rule.name }}" source [{% for s in rule.src_addresses %}{% if s.type == 'any' %} any{% else %} {{ s.name }}{% endif %}{% endfor %} ]
+set rulebase security rules "{{ rule.name }}" destination [{% for d in rule.dst_addresses %}{% if d.type == 'any' %} any{% else %} {{ d.name }}{% endif %}{% endfor %} ]
+set rulebase security rules "{{ rule.name }}" service [{% for svc in rule.services %}{% if svc.port == 'any' and svc.protocol == 'ip' %} any{% else %} {{ svc.name }}{% endif %}{% endfor %} ]
+set rulebase security rules "{{ rule.name }}" log-start yes
+{% if rule.av_enabled %}
+set rulebase security rules "{{ rule.name }}" profile-setting profiles virus default
+{% endif %}
+{% if rule.ips_enabled %}
+set rulebase security rules "{{ rule.name }}" profile-setting profiles vulnerability default
+{% endif %}
+{% if rule.ssl_inspection %}
+set rulebase security rules "{{ rule.name }}" profile-setting profiles decryption default
+{% endif %}
+{% endfor %}
